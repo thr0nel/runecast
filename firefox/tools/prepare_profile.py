@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""Mark the RuneCast new-tab override as confirmed in a Firefox profile.
+"""Prepare a Firefox profile for the RuneCast temporary add-on.
 
-Firefox's first-time "your new tab page was changed" doorhanger is stored as
-an ExtensionSettingsStore entry of type ``newTabNotification``.  Because the
-add-on is temporary and removed when Firefox exits, that confirmation is
-cleared on every shutdown, so the doorhanger would otherwise come back on
-every start.  The launcher calls this helper before starting Firefox and
-pre-seeds the confirmation.
+Two things are fixed before every launch:
 
-Only a small JSON entry is added; the rest of the profile is untouched.
+* Firefox's first-time "your new tab page was changed" doorhanger is stored as
+  an ExtensionSettingsStore entry of type ``newTabNotification``.  Because the
+  add-on is temporary and removed when Firefox exits, that confirmation is
+  cleared on every shutdown, so the doorhanger would otherwise come back on
+  every start.  We pre-seed the confirmation in ``extension-settings.json``.
+* The launcher starts Firefox with ``--marionette``.  In that mode Firefox may
+  apply its test-only "recommended" prefs, which replace the Firefox Accounts
+  server with the dummy ``https://{server}/dummy/fxa`` URL.  As a result the
+  built-in VPN (IP Protection) and Sync cannot get a token.  We keep
+  ``remote.prefs.recommended`` disabled in ``user.js`` while the add-on is in
+  use.
+
+Only those small entries are added; the rest of the profile is untouched.
 """
 
 from __future__ import annotations
@@ -17,12 +24,15 @@ import argparse
 import configparser
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
 EXTENSION_ID = "runecast@thronel.local"
 SETTINGS_VERSION = 3
+USER_JS_PREF = 'user_pref("remote.prefs.recommended", false);'
+USER_JS_MARKER = "// RuneCast: Firefox is started with --marionette; keep test prefs off."
 
 
 def log(message: str) -> None:
@@ -108,11 +118,42 @@ def find_profile(name: str | None = None) -> Path | None:
     return None
 
 
+def ensure_marionette_pref(profile: Path) -> None:
+    """Keep Firefox test prefs from breaking FxA, Sync and the built-in VPN."""
+    path = profile / "user.js"
+    try:
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+    except OSError as exc:
+        log(f"cannot read {path}: {exc}")
+        return
+
+    active = re.search(
+        r'^\s*user_pref\(\s*["\']remote\.prefs\.recommended["\']\s*,\s*false\s*\)\s*;',
+        text,
+        re.MULTILINE,
+    )
+    if active:
+        return
+
+    addition = f"{USER_JS_MARKER}\n{USER_JS_PREF}\n"
+    text = text.rstrip() + ("\n\n" if text.strip() else "") + addition
+    try:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:
+        log(f"cannot update {path}: {exc}")
+        return
+    log(f"disabled Marionette recommended prefs in {path}")
+
+
 def seed(profile: Path) -> None:
     profile = profile.expanduser().resolve()
     if not profile.is_dir():
         log(f"profile not found: {profile}")
         return
+
+    ensure_marionette_pref(profile)
 
     path = profile / "extension-settings.json"
     if path.exists():

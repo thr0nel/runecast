@@ -170,6 +170,25 @@ Mozilla для постоянной установки расширений. О�
 
 ---
 
+## VPN и Firefox Accounts
+
+Launcher запускает Firefox с `--marionette`. В этом режиме браузер может
+применить тестовые «recommended» настройки и подменить адрес Firefox Accounts
+на `https://{server}/dummy/fxa` — тогда встроенный VPN (IP Protection) и Sync
+не могут получить токен.
+
+Перед запуском `tools/prepare_profile.py` добавляет в `user.js` профиля:
+
+```js
+user_pref("remote.prefs.recommended", false);
+```
+
+Запись идемпотентна: повторный запуск ничего не меняет. Если VPN всё равно не
+включается, проверьте в `about:config`, что `remote.prefs.recommended` = `false`,
+и перезапустите Firefox.
+
+---
+
 ## Как это устроено
 
 ```
