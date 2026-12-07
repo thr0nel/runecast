@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RuneCast</title>
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+  <canvas id="surface" aria-label="Поле рун RuneCast"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-label="RuneCast">
+        <path d="M32 3 57.1 17.5v29L32 61 6.9 46.5v-29Z"
+              fill="rgba(13,9,23,.92)" stroke="rgba(207,160,243,.85)" stroke-width="2.4"/>
+        <path d="M32 9.5 51.9 21v22L32 54.5 12.1 43V21Z"
+              fill="none" stroke="rgba(207,160,243,.22)" stroke-width="6"/>
+        <path d="M24 39.5 29 32l5 7.5L39 25" fill="none"
+              stroke="#fecbe6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="24" cy="39.5" r="3.1" fill="#5b7bd7"/>
+      </svg>
+      <span>RuneCast</span>
+    </div>
+    <div class="clock-wrap">
+      <div id="clock" class="clock">--:--</div>
+      <div id="date" class="date"></div>
+    </div>
+  </header>
+
+  <div id="host-error" class="host-error" hidden>
+    <div class="host-error-text">
+      <strong>Мост RuneCast недоступен</strong>
+      <span id="host-error-detail">Не удалось прочитать руны из ~/.config/RuneCast/config.json.</span>
+    </div>
+    <button id="host-retry" class="ghost-btn" type="button">Повторить</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <div id="toast-title" class="toast-title"></div>
+    <div id="toast-detail" class="toast-detail"></div>
+  </div>
+
+  <div id="hint" class="hint">
+    Зажмите ЛКМ и ведите по точкам&nbsp;·&nbsp;отпустите, чтобы применить&nbsp;·&nbsp;ПКМ / Esc&nbsp;— отмена
+  </div>
+
+  <div class="corner-note" aria-hidden="true">Win + Shift + D — редактор рун RuneCast</div>
+
+  <button id="runes-toggle" class="runes-toggle" type="button" aria-expanded="false" aria-controls="panel">
+    <span class="runes-toggle-dot" aria-hidden="true"></span>
+    Руны <span id="rune-count" class="rune-count">0</span>
+  </button>
+
+  <aside id="panel" class="panel" aria-label="Список рун RuneCast" hidden>
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">Руны</div>
+        <div class="panel-subtitle">Нажмите на карточку, чтобы выполнить</div>
+      </div>
+      <button id="panel-close" class="icon-btn" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="panel-tools">
+      <button id="runes-refresh" class="ghost-btn" type="button">Обновить</button>
+      <span id="panel-status" class="panel-status"></span>
+    </div>
+    <div id="rune-list" class="rune-list"></div>
+  </aside>
+
+  <script src="newtab.js"></script>
+</body>
+</html>

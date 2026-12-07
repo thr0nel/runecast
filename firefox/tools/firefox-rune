@@ -1,0 +1,112 @@
+#!/bin/sh
+# Start Firefox with the RuneCast extension installed as a temporary add-on.
+# Temporary add-ons are allowed without signing in release Firefox and live
+# until this browser process exits.
+#
+# This file is installed both as ~/.local/bin/firefox-rune and as the
+# ~/.local/bin/firefox shim, so keybinds that call "firefox" also get the
+# new-tab rune field.
+
+set -u
+
+REAL_FIREFOX="${RUNECAST_FIREFOX_BIN:-/usr/bin/firefox}"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/runecast-firefox"
+LOG="${XDG_CONFIG_HOME:-$HOME/.config}/RuneCast/firefox-launcher.log"
+
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+
+# One-shot informational commands should not start the installer.
+for arg in "$@"; do
+    case "$arg" in
+        --version|-v|--help|-h|--full-version|--screenshot)
+            exec "$REAL_FIREFOX" "$@"
+            ;;
+        -CreateProfile|--CreateProfile|-ProfileManager|--ProfileManager)
+            exec "$REAL_FIREFOX" "$@"
+            ;;
+    esac
+done
+
+# A second launch while Firefox is already running just opens a window; a
+# temporary add-on cannot be injected into an existing process.
+# RUNECAST_FORCE_TEMP=1 is a testing escape hatch for a separate --no-remote
+# instance.
+is_our_own_pid() {
+    [ "$1" = "$$" ]
+}
+
+# Firefox content/utility processes also have comm "firefox".  Only a main
+# browser process means that a new invocation would be forwarded to it.
+is_main_firefox() {
+    cmd=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null || true)
+    [ -z "$cmd" ] && return 1
+    case "$cmd" in
+        *-contentproc*|*--type=*|*utility*|*gpu-process*|*socket*)
+            return 1
+            ;;
+    esac
+    return 0
+}
+
+firefox_running() {
+    # If only orphaned content processes remain, give the browser a moment
+    # to finish quitting before deciding that a new main process is needed.
+    attempt=0
+    while [ "$attempt" -lt 10 ]; do
+        any=0
+        for pid in $(pgrep -u "$(id -u)" -x firefox 2>/dev/null); do
+            if is_our_own_pid "$pid"; then
+                continue
+            fi
+            any=1
+            if is_main_firefox "$pid"; then
+                return 0
+            fi
+        done
+        [ "$any" = 0 ] && return 1
+        sleep 0.2
+        attempt=$((attempt + 1))
+    done
+    return 1
+}
+
+if [ "${RUNECAST_FORCE_TEMP:-0}" != "1" ] && firefox_running; then
+    exec "$REAL_FIREFOX" "$@"
+fi
+
+# Pre-seed the "new tab page changed" confirmation.  The add-on is temporary,
+# so Firefox clears that confirmation when it uninstalls on every shutdown.
+PROFILE_PATH=""
+PROFILE_NAME=""
+prev=""
+for arg in "$@"; do
+    case "$arg" in
+        --profile=*|-profile=*) PROFILE_PATH="${arg#*=}" ;;
+    esac
+    if [ "$prev" = "--profile" ] || [ "$prev" = "-profile" ]; then
+        PROFILE_PATH="$arg"
+    fi
+    if [ "$prev" = "-P" ]; then
+        PROFILE_NAME="$arg"
+    fi
+    prev="$arg"
+done
+
+if [ -n "$PROFILE_PATH" ]; then
+    /usr/bin/python3 "$DATA/prepare_profile.py" --profile "$PROFILE_PATH" >>"$LOG" 2>&1 || true
+elif [ -n "$PROFILE_NAME" ]; then
+    /usr/bin/python3 "$DATA/prepare_profile.py" --name "$PROFILE_NAME" >>"$LOG" 2>&1 || true
+else
+    /usr/bin/python3 "$DATA/prepare_profile.py" >>"$LOG" 2>&1 || true
+fi
+
+"$REAL_FIREFOX" --marionette "$@" &
+FIREFOX_PID=$!
+
+(
+    /usr/bin/python3 "$DATA/install_temp.py" >>"$LOG" 2>&1
+) &
+
+wait "$FIREFOX_PID"
+STATUS=$?
+exit "$STATUS"
